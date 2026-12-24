@@ -40,10 +40,12 @@
     <dimen name="activity_vertical_margin">24dp</dimen>
 
     <!-- Joystick -->
-    <dimen name="joystick_btn_width">44dp</dimen>
-    <dimen name="joystick_btn_height">44dp</dimen>
-    <dimen name="joystick_ctrl_btn_width">44dp</dimen>
-    <dimen name="joystick_ctrl_btn_height">44dp</dimen>
-    <dimen name="joystick_rockerview_width">132dp</dimen>
-    <dimen name="joystick_rockerview_height">132dp</dimen>
+    <dimen name="joystick_btn_width">32dp</dimen>
+    <dimen name="joystick_btn_height">32dp</dimen>
+    <dimen name="joystick_ctrl_btn_width">30dp</dimen>
+    <dimen name="joystick_ctrl_btn_height">30dp</dimen>
+    <dimen name="joystick_rockerview_width">96dp</dimen>
+    <dimen name="joystick_rockerview_height">96dp</dimen>
+    <dimen name="joystick_popup_width">300dp</dimen>
+    <dimen name="joystick_popup_height">460dp</dimen>
 </resources>

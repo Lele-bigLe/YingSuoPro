@@ -3,6 +3,7 @@ name: Build Release
 on:
   workflow_dispatch:
   push:
+    branches: [master]
     tags:
       - 'v*'
 
@@ -24,14 +25,14 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
-      # 百度地图 AK 不放进仓库：由仓库 Secrets 注入。
-      # MAPS_SAFE_CODE 格式：SHA1;com.github.yingsuopro
       - name: Create local.properties
+        env:
+          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
         run: |
-          cat > local.properties <<EOF
-          MAPS_API_KEY=${{ secrets.MAPS_API_KEY }}
-          MAPS_SAFE_CODE=${{ secrets.MAPS_SAFE_CODE }}
-          EOF
+          if [[ -z "$MAPS_API_KEY" ]]; then
+            echo "::warning::MAPS_API_KEY missing. Baidu map features may be unavailable."
+          fi
+          printf 'MAPS_API_KEY=%s\nMAPS_SAFE_CODE=%s\n' "$MAPS_API_KEY" '23:3A:C4:A9:CE:E4:85:22:F6:E0:4A:2D:75:AD:E8:7A:4A:21:30:50;com.lelebigle.yingsuopro' > local.properties
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -39,15 +40,42 @@ jobs:
       - name: Build release APK
         run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
 
+      - name: Sign and verify APK
+        env:
+          RELEASE_P12: ${{ secrets.YS_RELEASE_P12 }}
+          RELEASE_PASSWORD: ${{ secrets.YS_RELEASE_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/release.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$RELEASE_P12" | base64 --decode > "$key"
+          unset RELEASE_P12
+          export RELEASE_PASSWORD="$(printf '%s' "$RELEASE_PASSWORD" | tr -d '\r\n')"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          input=(app/build/outputs/apk/release/*.apk)
+          mkdir -p signed
+          output="signed/$(basename "${input[0]}")"
+          "$tools/zipalign" -P 16 -f 4 "${input[0]}" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias yingsuopro --ks-pass env:RELEASE_PASSWORD --out "$output" "$RUNNER_TEMP/aligned.apk"
+          unset RELEASE_PASSWORD
+          "$tools/apksigner" verify --verbose --print-certs "$output" | tee "$RUNNER_TEMP/signature.txt"
+          grep -qi 'certificate SHA-256 digest: ab649ace44ee7aac0cd3e64d80ffbaf77648f32d659e6b7d91897b3c43f2007f' "$RUNNER_TEMP/signature.txt"
+          "$tools/aapt" dump badging "$output" | grep "^package: name='com.lelebigle.yingsuopro'"
+          sha256sum "$output"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: YingSuoPro-APK
-          path: app/build/outputs/apk/release/*.apk
+          path: signed/*.apk
+          if-no-files-found: error
+          compression-level: 0
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: app/build/outputs/apk/release/*.apk
+          files: signed/*.apk
           generate_release_notes: true

@@ -1,129 +1,127 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    悬浮摇杆主面板：28dp 圆角卡片 + 顶部 3 个圆形按钮 + 圆形/按键摇杆区 + 底部 3 个速度模式按钮。
+    紧凑悬浮摇杆（参考 1.12.3 原版布局与尺寸）：
+    无外层大卡片和大边距，窗口与触摸范围紧贴控件本身。
     Java 依赖 id：joystick_position / joystick_history / joystick_walk / joystick_run /
     joystick_bike / joystick_button / joystick_rocker。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_joystick_panel"
-    android:elevation="2dp"
     android:gravity="center_horizontal"
-    android:orientation="vertical"
-    android:padding="12dp">
+    android:orientation="vertical">
 
     <!-- 顶部：拖动示意 / 历史 / 地图 -->
     <LinearLayout
-        android:layout_width="match_parent"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:alpha="0.88"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <ImageButton
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="@dimen/joystick_ctrl_btn_width"
+            android:layout_height="@dimen/joystick_ctrl_btn_height"
             android:background="@drawable/bg_joystick_button"
             android:clickable="false"
             android:contentDescription="@string/joystick_move"
             android:focusable="false"
+            android:padding="6dp"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_open_with"
-            android:tint="@color/on_surface_variant" />
-
-        <Space
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
+            android:tint="@color/on_surface_variant"
+            tools:ignore="TouchTargetSizeCheck" />
 
         <ImageButton
             android:id="@+id/joystick_history"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="@dimen/joystick_ctrl_btn_width"
+            android:layout_height="@dimen/joystick_ctrl_btn_height"
+            android:layout_marginStart="3dp"
             android:background="@drawable/bg_joystick_button"
             android:contentDescription="@string/joystick_history"
+            android:padding="6dp"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_history"
-            android:tint="?attr/colorPrimary" />
-
-        <Space
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
+            android:tint="?attr/colorPrimary"
+            tools:ignore="TouchTargetSizeCheck" />
 
         <ImageButton
             android:id="@+id/joystick_position"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="@dimen/joystick_ctrl_btn_width"
+            android:layout_height="@dimen/joystick_ctrl_btn_height"
+            android:layout_marginStart="3dp"
             android:background="@drawable/bg_joystick_button"
             android:contentDescription="@string/joystick_map"
+            android:padding="6dp"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_map"
-            android:tint="?attr/colorPrimary" />
+            android:tint="?attr/colorPrimary"
+            tools:ignore="TouchTargetSizeCheck" />
     </LinearLayout>
 
-    <!-- 摇杆区：圆形 RockerView 或 3×3 ButtonView 共用一块圆角底 -->
-    <FrameLayout
-        android:layout_width="160dp"
-        android:layout_height="160dp"
-        android:layout_marginTop="8dp"
-        android:background="@drawable/bg_joystick_pad">
+    <!-- 摇杆区：按键模式或圆形摇杆按设置切换 -->
+    <com.github.yingsuopro.joystick.ButtonView
+        android:id="@+id/joystick_button"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="4dp"
+        android:alpha="0.90" />
 
-        <com.github.yingsuopro.joystick.ButtonView
-            android:id="@+id/joystick_button"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center" />
-
-        <com.github.yingsuopro.joystick.RockerView
-            android:id="@+id/joystick_rocker"
-            android:layout_width="@dimen/joystick_rockerview_width"
-            android:layout_height="@dimen/joystick_rockerview_height"
-            android:layout_gravity="center"
-            android:contentDescription="@string/overlay_joystick_rocker" />
-    </FrameLayout>
+    <com.github.yingsuopro.joystick.RockerView
+        android:id="@+id/joystick_rocker"
+        android:layout_width="@dimen/joystick_rockerview_width"
+        android:layout_height="@dimen/joystick_rockerview_height"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="4dp"
+        android:contentDescription="@string/overlay_joystick_rocker" />
 
     <!-- 底部：步行 / 跑步 / 自行车 -->
     <LinearLayout
-        android:layout_width="match_parent"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:alpha="0.88"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <ImageButton
             android:id="@+id/joystick_walk"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="@dimen/joystick_ctrl_btn_width"
+            android:layout_height="@dimen/joystick_ctrl_btn_height"
             android:background="@drawable/bg_joystick_button"
             android:contentDescription="@string/joystick_walk"
+            android:padding="6dp"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_walk"
-            android:tint="?attr/colorPrimary" />
-
-        <Space
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
+            android:tint="?attr/colorPrimary"
+            tools:ignore="TouchTargetSizeCheck" />
 
         <ImageButton
             android:id="@+id/joystick_run"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="@dimen/joystick_ctrl_btn_width"
+            android:layout_height="@dimen/joystick_ctrl_btn_height"
+            android:layout_marginStart="3dp"
             android:background="@drawable/bg_joystick_button"
             android:contentDescription="@string/joystick_run"
+            android:padding="6dp"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_run"
-            android:tint="@color/on_surface_variant" />
-
-        <Space
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
+            android:tint="@color/on_surface_variant"
+            tools:ignore="TouchTargetSizeCheck" />
 
         <ImageButton
             android:id="@+id/joystick_bike"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="@dimen/joystick_ctrl_btn_width"
+            android:layout_height="@dimen/joystick_ctrl_btn_height"
+            android:layout_marginStart="3dp"
             android:background="@drawable/bg_joystick_button"
             android:contentDescription="@string/joystick_bike"
+            android:padding="6dp"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_bike"
-            android:tint="@color/on_surface_variant" />
+            android:tint="@color/on_surface_variant"
+            tools:ignore="TouchTargetSizeCheck" />
     </LinearLayout>
 
 </LinearLayout>

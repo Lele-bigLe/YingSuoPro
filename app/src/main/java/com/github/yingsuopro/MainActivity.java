@@ -91,9 +91,13 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import com.github.yingsuopro.service.ServiceGo;
+import com.github.yingsuopro.service.MockLocationAccess;
+import rikka.shizuku.Shizuku;
 import com.github.yingsuopro.database.DataBaseHistoryLocation;
 import com.github.yingsuopro.database.DataBaseHistorySearch;
 import com.github.yingsuopro.utils.DeviceLocationHelper;
@@ -160,6 +164,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
     private float mCurrentDirection = 0.0f;
     private boolean isFirstLoc = true; // 是否首次定位
     private boolean isMockServStart = false;
+    private final Shizuku.OnBinderReceivedListener onShizukuReady = () -> MockLocationAccess.release(this);
     private boolean isServiceBound = false;
     private ServiceGo.ServiceGoBinder mServiceBinder;
     private ServiceConnection mConnection;
@@ -248,6 +253,12 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        Shizuku.addBinderReceivedListenerSticky(onShizukuReady);
+    }
+
+    @Override
     protected void onPause() {
         XLog.i("MainActivity: onPause");
         mMapView.onPause();
@@ -285,6 +296,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
 
     @Override
     protected void onStop() {
+        Shizuku.removeBinderReceivedListener(onShizukuReady);
         XLog.i("MainActivity: onStop");
         //取消注册传感器监听
         mSensorManager.unregisterListener(this);
@@ -302,7 +314,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
             }
             isServiceBound = false;
         }
-        if (isFinishing() && isMockServStart) {
+        if (isFinishing() && (isMockServStart || MockLocationAccess.enabled(this))) {
             Intent serviceGoIntent = new Intent(MainActivity.this, ServiceGo.class);
             stopService(serviceGoIntent);
         }
@@ -632,6 +644,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
             @Override
             public void onMapClick(LatLng point) {
                 hideSearchOverlays();
+                mMarkName = null;
                 mMarkLatLngMap = point;
                 markMap();
             }
@@ -641,6 +654,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
             @Override
             public void onMapPoiClick(MapPoi poi) {
                 hideSearchOverlays();
+                mMarkName = poi.getName();
                 mMarkLatLngMap = poi.getPosition();
                 markMap();
             }
@@ -651,6 +665,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
              */
             @Override
             public void onMapLongClick(LatLng point) {
+                mMarkName = null;
                 mMarkLatLngMap = point;
                 markMap();
                 mGeoCoder.reverseGeoCode(new ReverseGeoCodeOption().location(point));
@@ -671,10 +686,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         TextView poiLongitude = poiView.findViewById(R.id.poi_longitude);
         TextView poiLatitude = poiView.findViewById(R.id.poi_latitude);
         ImageButton ibSave = poiView.findViewById(R.id.poi_save);
-        ibSave.setOnClickListener(v -> {
-            recordCurrentLocation(mMarkLatLngMap.longitude, mMarkLatLngMap.latitude);
-            GoUtils.DisplayToast(this, getResources().getString(R.string.app_location_save));
-        });
+        ibSave.setOnClickListener(v -> saveSelectedLocation());
         ImageButton ibCopy = poiView.findViewById(R.id.poi_copy);
         ibCopy.setOnClickListener(v -> {
             //获取剪贴板管理器：
@@ -702,7 +714,14 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                 if (reverseGeoCodeResult == null || reverseGeoCodeResult.error != SearchResult.ERRORNO.NO_ERROR) {
                     XLog.i("逆地理位置失败!");
                 } else {
-                    mMarkName = String.valueOf(reverseGeoCodeResult.getAddress());
+                    LatLng resultPoint = reverseGeoCodeResult.getLocation();
+                    // 长按后可能已选了别处，不能把上一个地址保存到新位置。
+                    if (resultPoint == null || mMarkLatLngMap == null
+                            || Math.abs(resultPoint.longitude - mMarkLatLngMap.longitude) > 0.00001
+                            || Math.abs(resultPoint.latitude - mMarkLatLngMap.latitude) > 0.00001) {
+                        return;
+                    }
+                    mMarkName = reverseGeoCodeResult.getAddress();
                     poiLatitude.setText(String.valueOf(reverseGeoCodeResult.getLocation().latitude));
                     poiLongitude.setText(String.valueOf(reverseGeoCodeResult.getLocation().longitude));
                     poiAddress.setText(reverseGeoCodeResult.getAddress());
@@ -743,6 +762,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
 
             if (isFirstLoc) {
                 isFirstLoc = false;
+                mMarkName = null;
                 mMarkLatLngMap = new LatLng(bd[1], bd[0]);
                 MapStatus.Builder builder = new MapStatus.Builder();
                 builder.target(mMarkLatLngMap).zoom(18.0f);
@@ -902,14 +922,7 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         UiAnimations.pressScale(savedBtn);
 
         View saveCurrentBtn = this.findViewById(R.id.save_current);
-        saveCurrentBtn.setOnClickListener(v -> {
-            if (mMarkLatLngMap == null) {
-                GoUtils.DisplayToast(this, getString(R.string.app_error_location));
-                return;
-            }
-            recordCurrentLocation(mMarkLatLngMap.longitude, mMarkLatLngMap.latitude);
-            GoUtils.DisplayToast(this, getString(R.string.app_location_save));
-        });
+        saveCurrentBtn.setOnClickListener(v -> saveSelectedLocation());
         UiAnimations.pressScale(saveCurrentBtn);
 
         View curPosBtn = this.findViewById(R.id.cur_position);
@@ -1145,25 +1158,38 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         mButtonStart.setCornerRadius(Math.round(getResources().getDimension(R.dimen.radius_m)));
     }
 
-    private void startGoLocation() {
+    private boolean startGoLocation() {
+        if (mCurrentPage != 0 || mMarkLatLngMap == null || ServiceGo.isRouteRunning()) return false;
         Intent serviceGoIntent = new Intent(MainActivity.this, ServiceGo.class);
-        if (!isServiceBound) {
-            bindService(serviceGoIntent, mConnection, BIND_AUTO_CREATE);    // 绑定服务和活动，之后活动就可以去调服务的方法了
-            isServiceBound = true;
-        }
         double[] latLng = MapUtils.bd2wgs(mMarkLatLngMap.longitude, mMarkLatLngMap.latitude);
         serviceGoIntent.putExtra(LNG_MSG_ID, latLng[0]);
         serviceGoIntent.putExtra(LAT_MSG_ID, latLng[1]);
         double alt = GoUtils.parseDoubleSafe(sharedPreferences.getString("setting_altitude", "55.0"), 55.0);
         serviceGoIntent.putExtra(ALT_MSG_ID, alt);
 
-        startForegroundService(serviceGoIntent);
+        try {
+            startForegroundService(serviceGoIntent);
+            if (!isServiceBound) isServiceBound = bindService(serviceGoIntent, mConnection, BIND_AUTO_CREATE);
+            if (!isServiceBound) throw new IllegalStateException("Cannot bind ServiceGo");
+        } catch (RuntimeException e) {
+            stopService(serviceGoIntent);
+            GoUtils.DisplayToast(this, "无法启动模拟位置服务");
+            return false;
+        }
         XLog.d("startForegroundService: ServiceGo");
 
         isMockServStart = true;
+        GoUtils.DisplayToast(this, "模拟位置已启动");
+        recordCurrentLocation(mMarkLatLngMap.longitude, mMarkLatLngMap.latitude);
+        mBaiduMap.clear();
+        mMarkLatLngMap = null;
+        refreshStartFab();
+        if (GoUtils.isWifiEnabled(this)) GoUtils.showDisableWifiDialog(this);
+        return true;
     }
 
-    private void stopGoLocation() {
+    void stopGoLocation() {
+        if (mRoutePageView != null) mRoutePageView.unbindSimulation();
         if (isServiceBound) {
             try {
                 unbindService(mConnection); // 解绑服务，服务要记得解绑，不要造成内存泄漏
@@ -1179,6 +1205,11 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
     }
 
     private void doGoLocation(View v) {
+        if (isMockServStart && !ServiceGo.isRouteRunning() && mMarkLatLngMap == null) {
+            stopGoLocation();
+            GoUtils.DisplayToast(this, "模拟位置已终止");
+            return;
+        }
         if (!GoUtils.isNetworkAvailable(this)) {
             GoUtils.DisplayToast(this, getResources().getString(R.string.app_error_network));
             return;
@@ -1201,54 +1232,22 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
             return;
         }
 
-        if (isMockServStart) {
-            if (mMarkLatLngMap == null) {
-                stopGoLocation();
-                GoUtils.DisplayToast(this, "模拟位置已终止");
-                refreshStartFab();
-            } else {
-                if (mServiceBinder == null) {
-                    GoUtils.DisplayToast(this, getString(R.string.route_service_connecting));
-                    return;
-                }
-                double[] latLng = MapUtils.bd2wgs(mMarkLatLngMap.longitude, mMarkLatLngMap.latitude);
-                double alt = GoUtils.parseDoubleSafe(sharedPreferences.getString("setting_altitude", "55.0"), 55.0);
-                mServiceBinder.setPosition(latLng[0], latLng[1], alt);
-                GoUtils.DisplayToast(this, "已传送到新位置");
-
-                recordCurrentLocation(mMarkLatLngMap.longitude, mMarkLatLngMap.latitude);
-
-                mBaiduMap.clear();
-                mMarkLatLngMap = null;
-                /* 已传送完成：按钮从“跳到这里”回到“停止模拟” */
-                refreshStartFab();
-
-                if (GoUtils.isWifiEnabled(MainActivity.this)) {
-                    GoUtils.showDisableWifiDialog(MainActivity.this);
-                }
-            }
+        if (mMarkLatLngMap == null) {
+            GoUtils.DisplayToast(this, "请先点击地图位置或者搜索位置");
+        } else if (!isMockServStart) {
+            MockLocationAccess.start(this, this::startGoLocation);
+        } else if (mServiceBinder == null) {
+            GoUtils.DisplayToast(this, getString(R.string.route_service_connecting));
         } else {
-            if (!GoUtils.isAllowMockLocation(this)) {
-                GoUtils.showEnableMockLocationDialog(this);
-                XLog.e("无模拟位置权限!");
-            } else {
-                if (mMarkLatLngMap == null) {
-                    GoUtils.DisplayToast(this, "请先点击地图位置或者搜索位置");
-                } else {
-                    startGoLocation();
-                    refreshStartFab();
-                    GoUtils.DisplayToast(this, "模拟位置已启动");
-
-                    recordCurrentLocation(mMarkLatLngMap.longitude, mMarkLatLngMap.latitude);
-                    mBaiduMap.clear();
-                    mMarkLatLngMap = null;
-                    refreshStartFab();
-
-                    if (GoUtils.isWifiEnabled(MainActivity.this)) {
-                        GoUtils.showDisableWifiDialog(MainActivity.this);
-                    }
-                }
-            }
+            double[] latLng = MapUtils.bd2wgs(mMarkLatLngMap.longitude, mMarkLatLngMap.latitude);
+            double alt = GoUtils.parseDoubleSafe(sharedPreferences.getString("setting_altitude", "55.0"), 55.0);
+            mServiceBinder.setPosition(latLng[0], latLng[1], alt);
+            GoUtils.DisplayToast(this, "已传送到新位置");
+            recordCurrentLocation(mMarkLatLngMap.longitude, mMarkLatLngMap.latitude);
+            mBaiduMap.clear();
+            mMarkLatLngMap = null;
+            refreshStartFab();
+            if (GoUtils.isWifiEnabled(this)) GoUtils.showDisableWifiDialog(this);
         }
     }
 
@@ -1293,14 +1292,46 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         return data;
     }
 
+    private void saveSelectedLocation() {
+        if (mMarkLatLngMap == null) {
+            GoUtils.DisplayToast(this, getString(R.string.app_error_location));
+            return;
+        }
+        double lng = mMarkLatLngMap.longitude;
+        double lat = mMarkLatLngMap.latitude;
+        if (!TextUtils.isEmpty(mMarkName)) {
+            HistoryActivity.saveFavorite(this, mLocationHistoryDB, mMarkName, lng, lat);
+            return;
+        }
+        // 无名称的点先按坐标收藏，地址返回时只补全尚未被用户改名的记录。
+        String label = String.format(Locale.US, "地图位置 %.5f, %.5f", lng, lat);
+        long id = HistoryActivity.saveFavorite(this, mLocationHistoryDB, label, lng, lat);
+        if (id < 0) return;
+        resolveAddress(lng, lat, address -> {
+            if (TextUtils.isEmpty(address) || !mLocationHistoryDB.isOpen()) return;
+            ContentValues values = new ContentValues();
+            values.put(DataBaseHistoryLocation.DB_COLUMN_LOCATION, address);
+            try {
+                mLocationHistoryDB.update(DataBaseHistoryLocation.FAVORITES, values,
+                        DataBaseHistoryLocation.DB_COLUMN_ID + " = ? AND " + DataBaseHistoryLocation.DB_COLUMN_LOCATION + " = ?",
+                        new String[]{Long.toString(id), label});
+            } catch (android.database.SQLException | IllegalStateException e) {
+                XLog.e("DATABASE: favorite address update failed");
+            }
+        });
+    }
+
     // 记录请求的位置信息
     private void recordCurrentLocation(double lng, double lat) {
+        String fallbackName = TextUtils.isEmpty(mMarkName) ? getString(R.string.history_location_default_name) : mMarkName;
+        resolveAddress(lng, lat, address -> DataBaseHistoryLocation.saveHistoryLocation(mLocationHistoryDB,
+                DataBaseHistoryLocation.locationValues(TextUtils.isEmpty(address) ? fallbackName : address, lng, lat)));
+    }
+
+    private void resolveAddress(double lng, double lat, Consumer<String> callback) {
         //参数坐标系：bd09
         final String safeCode = BuildConfig.MAPS_SAFE_CODE;
         final String ak = sharedPreferences.getString("setting_map_key", BuildConfig.MAPS_API_KEY);
-        final double[] latLng = MapUtils.bd2wgs(lng, lat);
-        final String fallbackName = mMarkName == null
-                ? getResources().getString(R.string.history_location_default_name) : mMarkName;
         //bd09坐标的位置信息
         String mapApiUrl = "https://api.map.baidu.com/reverse_geocoding/v3/?ak=" + ak + "&output=json&coordtype=bd09ll" + "&location=" + lat + "," + lng + "&mcode=" + safeCode;
 
@@ -1310,12 +1341,12 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
             @Override
             public void onFailure(@NonNull Call call, @NonNull IOException e) {
                 XLog.e("HTTP: HTTP GET FAILED");
-                saveLocationHistoryRecord(fallbackName, latLng[0], latLng[1], lng, lat);
+                callback.accept(null);
             }
 
             @Override
             public void onResponse(@NonNull Call call, @NonNull Response response) throws IOException {
-                String locationName = fallbackName;
+                String locationName = null;
                 try (ResponseBody responseBody = response.body()) {
                     if (response.isSuccessful() && responseBody != null) {
                         JSONObject getRetJson = new JSONObject(responseBody.string());
@@ -1327,23 +1358,12 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
                             }
                         }
                     }
-                } catch (JSONException | NumberFormatException e) {
+                } catch (IOException | JSONException | NumberFormatException e) {
                     XLog.e("JSON: resolve json error");
                 }
-                saveLocationHistoryRecord(locationName, latLng[0], latLng[1], lng, lat);
+                callback.accept(locationName);
             }
         });
-    }
-
-    private void saveLocationHistoryRecord(String name, double wgsLng, double wgsLat, double bdLng, double bdLat) {
-        ContentValues contentValues = new ContentValues();
-        contentValues.put(DataBaseHistoryLocation.DB_COLUMN_LOCATION, name);
-        contentValues.put(DataBaseHistoryLocation.DB_COLUMN_LONGITUDE_WGS84, String.valueOf(wgsLng));
-        contentValues.put(DataBaseHistoryLocation.DB_COLUMN_LATITUDE_WGS84, String.valueOf(wgsLat));
-        contentValues.put(DataBaseHistoryLocation.DB_COLUMN_TIMESTAMP, System.currentTimeMillis() / 1000);
-        contentValues.put(DataBaseHistoryLocation.DB_COLUMN_LONGITUDE_CUSTOM, Double.toString(bdLng));
-        contentValues.put(DataBaseHistoryLocation.DB_COLUMN_LATITUDE_CUSTOM, Double.toString(bdLat));
-        DataBaseHistoryLocation.saveHistoryLocation(mLocationHistoryDB, contentValues);
     }
 
     /*============================== SearchView 相关 ==============================*/

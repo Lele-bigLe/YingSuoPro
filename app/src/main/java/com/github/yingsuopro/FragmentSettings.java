@@ -1,6 +1,7 @@
 package com.github.yingsuopro;
 
 import android.os.Bundle;
+import android.content.pm.PackageManager;
 import android.text.InputType;
 import android.view.View;
 
@@ -17,10 +18,30 @@ import androidx.preference.SwitchPreferenceCompat;
 import com.baidu.mapapi.SDKInitializer;
 import com.elvishew.xlog.XLog;
 import com.github.yingsuopro.utils.GoUtils;
+import com.github.yingsuopro.service.MockLocationAccess;
+import com.github.yingsuopro.service.ServiceGo;
+import rikka.shizuku.Shizuku;
 
 import java.util.Objects;
 
 public class FragmentSettings extends PreferenceFragmentCompat {
+    private static final int REQUEST_SHIZUKU = 1001;
+    private final Shizuku.OnRequestPermissionResultListener permissionResult = (code, result) -> {
+        if (code != REQUEST_SHIZUKU || !isAdded()) return;
+        SwitchPreferenceCompat toggle = findPreference(MockLocationAccess.SETTING);
+        if (result == PackageManager.PERMISSION_GRANTED) {
+            toggle.setChecked(true);
+            MockLocationAccess.release(requireContext());
+        } else {
+            GoUtils.DisplayToast(requireContext(), "未获得 Shizuku 授权，仍可手动选择模拟位置应用");
+        }
+    };
+
+    @Override
+    public void onDestroy() {
+        Shizuku.removeRequestPermissionResultListener(permissionResult);
+        super.onDestroy();
+    }
 
     // Set a non-empty decimal EditTextPreference
     private void setupDecimalEditTextPreference(EditTextPreference preference) {
@@ -53,6 +74,31 @@ public class FragmentSettings extends PreferenceFragmentCompat {
     public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
         // Load the preferences from an XML resource
         addPreferencesFromResource(R.xml.preferences_main);
+
+        Shizuku.addRequestPermissionResultListener(permissionResult);
+        SwitchPreferenceCompat toggle = findPreference(MockLocationAccess.SETTING);
+        toggle.setOnPreferenceChangeListener((pref, value) -> {
+            if (ServiceGo.isRunning()) {
+                GoUtils.DisplayToast(requireContext(), "请先停止模拟，再修改自动管理设置");
+                return false;
+            }
+            if (!Boolean.TRUE.equals(value) || MockLocationAccess.authorized()) {
+                MockLocationAccess.release(requireContext());
+                return true;
+            }
+            try {
+                if (!Shizuku.pingBinder()) {
+                    GoUtils.DisplayToast(requireContext(), "请先安装并启动 Shizuku，再打开此开关");
+                } else if (Shizuku.shouldShowRequestPermissionRationale()) {
+                    GoUtils.DisplayToast(requireContext(), "请在 Shizuku 的已授权应用中允许影梭 Pro");
+                } else {
+                    Shizuku.requestPermission(REQUEST_SHIZUKU);
+                }
+            } catch (RuntimeException e) {
+                GoUtils.DisplayToast(requireContext(), "无法连接 Shizuku，请检查服务是否已启动");
+            }
+            return false;
+        });
 
         ListPreference pfJoystick = findPreference("setting_joystick_type");
         if (pfJoystick != null) {

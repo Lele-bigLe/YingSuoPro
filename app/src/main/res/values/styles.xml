@@ -229,6 +229,13 @@
         <item name="android:textStyle">normal</item>
     </style>
 
+    <style name="TextAppearance.App.Tab" parent="TextAppearance.Material3.LabelLarge">
+        <item name="android:textSize">14sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textStyle">normal</item>
+        <item name="textAllCaps">false</item>
+    </style>
+
     <!-- ============================================================
          App Bar / Toolbar
          ============================================================ -->

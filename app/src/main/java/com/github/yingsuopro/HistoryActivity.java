@@ -1,17 +1,20 @@
 package com.github.yingsuopro;
 
+import android.content.ContentValues;
+import android.content.Context;
 import android.content.SharedPreferences;
 import android.database.Cursor;
+import android.database.sqlite.SQLiteConstraintException;
+import android.database.sqlite.SQLiteException;
 import android.database.sqlite.SQLiteDatabase;
 import android.os.Bundle;
 
-import androidx.appcompat.app.AlertDialog;
 import androidx.preference.PreferenceManager;
 
 import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.tabs.TabLayout;
 
 import android.text.InputType;
-import android.text.TextUtils;
 import android.util.Log;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -29,7 +32,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Objects;
 import java.util.Locale;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +53,7 @@ public class HistoryActivity extends BaseActivity {
     private SQLiteDatabase mHistoryLocationDB;
     private List<Map<String, Object>> mAllRecord;
     private SharedPreferences sharedPreferences;
+    private boolean showingFavorites = true;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -73,9 +76,55 @@ public class HistoryActivity extends BaseActivity {
 
         initLocationDataBase();
 
+        initRecordListView();
         initSearchView();
 
-        initRecordListView();
+        TabLayout tabs = findViewById(R.id.location_tabs);
+        tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+            @Override
+            public void onTabSelected(TabLayout.Tab tab) {
+                showingFavorites = tab.getPosition() == 0;
+                SearchView search = findViewById(R.id.searchView);
+                search.setQuery("", false);
+                search.clearFocus();
+                invalidateOptionsMenu();
+                updateRecordList();
+            }
+
+            @Override public void onTabUnselected(TabLayout.Tab tab) {}
+            @Override public void onTabReselected(TabLayout.Tab tab) {}
+        });
+        if (savedInstanceState != null && !savedInstanceState.getBoolean("showingFavorites", true)) {
+            tabs.selectTab(tabs.getTabAt(1));
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        outState.putBoolean("showingFavorites", showingFavorites);
+        super.onSaveInstanceState(outState);
+    }
+
+    private String currentTable() {
+        return showingFavorites ? DataBaseHistoryLocation.FAVORITES : DataBaseHistoryLocation.TABLE_NAME;
+    }
+
+    static long saveFavorite(Context context, SQLiteDatabase db, String name, double lng, double lat) {
+        if (db == null || !db.isOpen()) {
+            GoUtils.DisplayToast(context, "收藏失败，无法打开位置数据库");
+            return -1;
+        }
+        ContentValues values = DataBaseHistoryLocation.locationValues(name, lng, lat);
+        try {
+            long id = db.insertOrThrow(DataBaseHistoryLocation.FAVORITES, null, values);
+            GoUtils.DisplayToast(context, context.getString(R.string.app_location_save));
+            return id;
+        } catch (SQLiteConstraintException duplicate) {
+            GoUtils.DisplayToast(context, "该位置已收藏");
+        } catch (SQLiteException e) {
+            GoUtils.DisplayToast(context, "收藏失败，请重试");
+        }
+        return -1;
     }
 
     @Override
@@ -90,6 +139,7 @@ public class HistoryActivity extends BaseActivity {
     public boolean onCreateOptionsMenu(Menu menu) {
         // Inflate the menu; this add items to the action bar if it is present.
         getMenuInflater().inflate(R.menu.menu_history, menu);
+        menu.findItem(R.id.action_delete).setVisible(!showingFavorites);
         return true;
     }
 
@@ -100,7 +150,7 @@ public class HistoryActivity extends BaseActivity {
         if (id == android.R.id.home) {
             this.finish(); // back button
             return true;
-        } else if (id ==  R.id.action_delete) {
+        } else if (id == R.id.action_delete && !showingFavorites) {
             new MaterialAlertDialogBuilder(HistoryActivity.this)
                     .setTitle("删除全部历史记录")//这里是表头的内容
                     .setMessage("确定要删除全部历史记录吗？")//这里是中间显示的具体信息
@@ -136,29 +186,22 @@ public class HistoryActivity extends BaseActivity {
     private List<Map<String, Object>> fetchAllRecord() {
         List<Map<String, Object>> data = new ArrayList<>();
 
-        try {
-            Cursor cursor = mHistoryLocationDB.query(DataBaseHistoryLocation.TABLE_NAME, null,
-                    DataBaseHistoryLocation.DB_COLUMN_ID + " > ?", new String[] {"0"},
-                    null, null, DataBaseHistoryLocation.DB_COLUMN_TIMESTAMP + " DESC", null);
-
+        try (Cursor cursor = mHistoryLocationDB.query(currentTable(), null, null, null,
+                null, null, DataBaseHistoryLocation.DB_COLUMN_TIMESTAMP + " DESC, "
+                        + DataBaseHistoryLocation.DB_COLUMN_ID + " DESC")) {
             while (cursor.moveToNext()) {
                 Map<String, Object> item = new HashMap<>();
                 int ID = cursor.getInt(0);
                 String Location = cursor.getString(1);
                 String Longitude = cursor.getString(2);
                 String Latitude = cursor.getString(3);
-                long TimeStamp = cursor.getInt(4);
+                long TimeStamp = cursor.getLong(4);
                 String BD09Longitude = cursor.getString(5);
                 String BD09Latitude = cursor.getString(6);
-                Log.d("TB", ID + "\t" + Location + "\t" + Longitude + "\t" + Latitude + "\t" + TimeStamp + "\t" + BD09Longitude + "\t" + BD09Latitude);
                 BigDecimal bigDecimalLongitude = BigDecimal.valueOf(Double.parseDouble(Longitude));
                 BigDecimal bigDecimalLatitude = BigDecimal.valueOf(Double.parseDouble(Latitude));
-                BigDecimal bigDecimalBDLongitude = BigDecimal.valueOf(Double.parseDouble(BD09Longitude));
-                BigDecimal bigDecimalBDLatitude = BigDecimal.valueOf(Double.parseDouble(BD09Latitude));
                 double doubleLongitude = bigDecimalLongitude.setScale(11, RoundingMode.HALF_UP).doubleValue();
                 double doubleLatitude = bigDecimalLatitude.setScale(11, RoundingMode.HALF_UP).doubleValue();
-                double doubleBDLongitude = bigDecimalBDLongitude.setScale(11, RoundingMode.HALF_UP).doubleValue();
-                double doubleBDLatitude = bigDecimalBDLatitude.setScale(11, RoundingMode.HALF_UP).doubleValue();
                 item.put(KEY_ID, Integer.toString(ID));
                 item.put(KEY_LOCATION, Location);
                 item.put(KEY_TIME, GoUtils.timeStamp2Date(Long.toString(TimeStamp)));
@@ -166,7 +209,6 @@ public class HistoryActivity extends BaseActivity {
                 item.put(KEY_LNG_LAT_CUSTOM, BD09Longitude + "," + BD09Latitude);
                 data.add(item);
             }
-            cursor.close();
         } catch (Exception e) {
             data.clear();
             Log.e("HistoryActivity", "ERROR - fetchAllRecord");
@@ -199,12 +241,13 @@ public class HistoryActivity extends BaseActivity {
             if (ID <= -1) {
                 mHistoryLocationDB.delete(DataBaseHistoryLocation.TABLE_NAME,null, null);
             } else {
-                mHistoryLocationDB.delete(DataBaseHistoryLocation.TABLE_NAME,
+                mHistoryLocationDB.delete(currentTable(),
                         DataBaseHistoryLocation.DB_COLUMN_ID + " = ?", new String[] {Integer.toString(ID)});
             }
         } catch (Exception e) {
             deleteRet = false;
             Log.e("HistoryActivity", "ERROR - deleteRecord");
+            GoUtils.DisplayToast(this, getString(R.string.history_delete_error));
         }
 
         return deleteRet;
@@ -224,41 +267,7 @@ public class HistoryActivity extends BaseActivity {
 
             @Override
             public boolean onQueryTextChange(String newText) {// 当搜索内容改变时触发该方法
-                if (TextUtils.isEmpty(newText)) {
-                    SimpleAdapter simAdapt = new SimpleAdapter(
-                            HistoryActivity.this.getBaseContext(),
-                            mAllRecord,
-                            R.layout.history_item,
-                            new String[]{KEY_ID, KEY_LOCATION, KEY_TIME, KEY_LNG_LAT_WGS, KEY_LNG_LAT_CUSTOM}, // 与下面数组元素要一一对应
-                            new int[]{R.id.LocationID, R.id.LocationText, R.id.TimeText, R.id.WGSLatLngText, R.id.BDLatLngText});
-                    mRecordListView.setAdapter(simAdapt);
-                } else {
-                    List<Map<String, Object>> searchRet = new ArrayList<>();
-                    for (int i = 0; i < mAllRecord.size(); i++) {
-                        if (GoUtils.matchesHistoryQuery(mAllRecord.get(i), newText,
-                                KEY_LOCATION, KEY_TIME, KEY_LNG_LAT_WGS, KEY_LNG_LAT_CUSTOM)) {
-                            searchRet.add(mAllRecord.get(i));
-                        }
-                    }
-                    if (!searchRet.isEmpty()) {
-                        SimpleAdapter simAdapt = new SimpleAdapter(
-                                HistoryActivity.this.getBaseContext(),
-                                searchRet,
-                                R.layout.history_item,
-                                new String[]{KEY_ID, KEY_LOCATION, KEY_TIME, KEY_LNG_LAT_WGS, KEY_LNG_LAT_CUSTOM}, // 与下面数组元素要一一对应
-                                new int[]{R.id.LocationID, R.id.LocationText, R.id.TimeText, R.id.WGSLatLngText, R.id.BDLatLngText});
-                        mRecordListView.setAdapter(simAdapt);
-                    } else {
-                        GoUtils.DisplayToast(HistoryActivity.this, getResources().getString(R.string.history_error_search));
-                        SimpleAdapter simAdapt = new SimpleAdapter(
-                                HistoryActivity.this.getBaseContext(),
-                                mAllRecord,
-                                R.layout.history_item,
-                                new String[]{KEY_ID, KEY_LOCATION, KEY_TIME, KEY_LNG_LAT_WGS, KEY_LNG_LAT_CUSTOM}, // 与下面数组元素要一一对应
-                                new int[]{R.id.LocationID, R.id.LocationText, R.id.TimeText, R.id.WGSLatLngText, R.id.BDLatLngText});
-                        mRecordListView.setAdapter(simAdapt);
-                    }
-                }
+                showMatchingRecords(newText);
 
                 return false;
             }
@@ -267,12 +276,12 @@ public class HistoryActivity extends BaseActivity {
 
     private void showDeleteDialog(String locID) {
         MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this);
-        builder.setTitle("删除该记录");
-        builder.setMessage("确定要删除该项历史记录吗？");
+        builder.setTitle(showingFavorites ? "取消收藏" : "删除该记录");
+        builder.setMessage(showingFavorites ? "确定要取消收藏该位置吗？" : "确定要删除该项历史记录吗？");
         builder.setPositiveButton("确定", (dialog, whichButton) -> {
             boolean deleteRet = deleteRecord(Integer.parseInt(locID));
             if (deleteRet) {
-                GoUtils.DisplayToast(HistoryActivity.this, getResources().getString(R.string.history_delete_ok));
+                GoUtils.DisplayToast(this, showingFavorites ? "已取消收藏" : getString(R.string.history_delete_ok));
                 updateRecordList();
             }
         });
@@ -290,9 +299,15 @@ public class HistoryActivity extends BaseActivity {
         builder.setTitle("重命名位置");
         builder.setView(input);
         builder.setPositiveButton("确认", (dialog, whichButton) -> {
-            String userInput = input.getText().toString();
-            DataBaseHistoryLocation.updateHistoryLocation(mHistoryLocationDB, locID, userInput);
-            updateRecordList();
+            ContentValues values = new ContentValues();
+            values.put(DataBaseHistoryLocation.DB_COLUMN_LOCATION, input.getText().toString());
+            try {
+                mHistoryLocationDB.update(currentTable(), values,
+                        DataBaseHistoryLocation.DB_COLUMN_ID + " = ?", new String[]{locID});
+                updateRecordList();
+            } catch (SQLiteException e) {
+                GoUtils.DisplayToast(this, "重命名失败，请重试");
+            }
         });
         builder.setNegativeButton("取消", null);
 
@@ -354,16 +369,34 @@ public class HistoryActivity extends BaseActivity {
         mRecordListView.setOnItemLongClickListener((parent, view, position, id) -> {
             PopupMenu popupMenu = new PopupMenu(HistoryActivity.this, view);
             popupMenu.setGravity(Gravity.END | Gravity.BOTTOM);
+            if (!showingFavorites) {
+                popupMenu.getMenu().add("加入收藏");
+            }
             popupMenu.getMenu().add("编辑");
-            popupMenu.getMenu().add("删除");
+            popupMenu.getMenu().add(showingFavorites ? "取消收藏" : "删除");
 
             popupMenu.setOnMenuItemClickListener(item -> {
                 String locID = ((TextView) view.findViewById(R.id.LocationID)).getText().toString();
                 String name = ((TextView) view.findViewById(R.id.LocationText)).getText().toString();
                 switch (item.getTitle().toString()) {
+                    case "加入收藏":
+                        String coords = ((TextView) view.findViewById(R.id.BDLatLngText)).getText().toString();
+                        String[] point = GoUtils.parseLatLngText(coords);
+                        if (point == null) {
+                            GoUtils.DisplayToast(this, getString(R.string.history_error_location));
+                            return true;
+                        }
+                        try {
+                            saveFavorite(this, mHistoryLocationDB, name,
+                                    Double.parseDouble(point[0]), Double.parseDouble(point[1]));
+                        } catch (NumberFormatException e) {
+                            GoUtils.DisplayToast(this, getString(R.string.history_error_location));
+                        }
+                        return true;
                     case "编辑":
                         showInputDialog(locID, name);
                         return true;
+                    case "取消收藏":
                     case "删除":
                         showDeleteDialog(locID);
                         return true;
@@ -381,27 +414,38 @@ public class HistoryActivity extends BaseActivity {
 
     private void updateRecordList() {
         mAllRecord = fetchAllRecord();
+        MaterialToolbar toolbar = findViewById(R.id.toolbar);
+        toolbar.setTitle(showingFavorites ? R.string.app_history : R.string.joystick_history);
+        toolbar.setSubtitle(showingFavorites ? R.string.pages_history_subtitle : R.string.pages_history_records_subtitle);
 
-        if (mAllRecord.isEmpty()) {
-            mRecordListView.setVisibility(View.GONE);
-            mSearchLayout.setVisibility(View.GONE);
-            noRecordText.setVisibility(View.VISIBLE);
-        } else {
-            noRecordText.setVisibility(View.GONE);
-            mRecordListView.setVisibility(View.VISIBLE);
-            mSearchLayout.setVisibility(View.VISIBLE);
+        mSearchLayout.setVisibility(mAllRecord.isEmpty() ? View.GONE : View.VISIBLE);
+        SearchView search = findViewById(R.id.searchView);
+        showMatchingRecords(search.getQuery().toString());
+    }
 
-            try {
-                SimpleAdapter simAdapt = new SimpleAdapter(
-                        this,
-                        mAllRecord,
-                        R.layout.history_item,
-                        new String[]{KEY_ID, KEY_LOCATION, KEY_TIME, KEY_LNG_LAT_WGS, KEY_LNG_LAT_CUSTOM},
-                        new int[]{R.id.LocationID, R.id.LocationText, R.id.TimeText, R.id.WGSLatLngText, R.id.BDLatLngText});
-                mRecordListView.setAdapter(simAdapt);
-            } catch (Exception e) {
-                Log.e("HistoryActivity", "ERROR - updateRecordList");
+    private void showMatchingRecords(String query) {
+        List<Map<String, Object>> matches = new ArrayList<>();
+        for (Map<String, Object> record : mAllRecord) {
+            if (GoUtils.matchesHistoryQuery(record, query, KEY_LOCATION, KEY_TIME, KEY_LNG_LAT_WGS, KEY_LNG_LAT_CUSTOM)) {
+                matches.add(record);
             }
         }
+        mRecordListView.setVisibility(matches.isEmpty() ? View.GONE : View.VISIBLE);
+        noRecordText.setVisibility(matches.isEmpty() ? View.VISIBLE : View.GONE);
+        if (matches.isEmpty()) {
+            TextView title = findViewById(R.id.empty_title);
+            TextView description = findViewById(R.id.empty_description);
+            if (!mAllRecord.isEmpty()) {
+                title.setText(R.string.history_error_search);
+                description.setText("试试其他名称或坐标");
+            } else {
+                title.setText(showingFavorites ? R.string.pages_history_empty_title : R.string.history_idle);
+                description.setText(showingFavorites ? R.string.pages_history_empty_body : R.string.pages_history_records_empty);
+            }
+            return;
+        }
+        mRecordListView.setAdapter(new SimpleAdapter(this, matches, R.layout.history_item,
+                new String[]{KEY_ID, KEY_LOCATION, KEY_TIME, KEY_LNG_LAT_WGS, KEY_LNG_LAT_CUSTOM},
+                new int[]{R.id.LocationID, R.id.LocationText, R.id.TimeText, R.id.WGSLatLngText, R.id.BDLatLngText}));
     }
 }

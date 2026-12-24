@@ -32,12 +32,53 @@
             app:titleTextAppearance="@style/TextAppearance.App.Toolbar.Title" />
     </com.google.android.material.card.MaterialCardView>
 
+    <!-- 始终可见的双栏切换：收藏 / 历史 -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="20dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="20dp"
+        android:layout_marginBottom="4dp"
+        android:background="@drawable/bg_segmented"
+        android:clipToOutline="true"
+        android:padding="4dp">
+
+        <com.google.android.material.tabs.TabLayout
+            android:id="@+id/location_tabs"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:background="@android:color/transparent"
+            app:tabGravity="fill"
+            app:tabIndicator="@drawable/bg_tab_indicator"
+            app:tabIndicatorColor="?attr/colorPrimaryContainer"
+            app:tabIndicatorFullWidth="true"
+            app:tabIndicatorGravity="stretch"
+            app:tabInlineLabel="true"
+            app:tabMode="fixed"
+            app:tabRippleColor="@android:color/transparent"
+            app:tabSelectedTextColor="?attr/colorOnPrimaryContainer"
+            app:tabTextAppearance="@style/TextAppearance.App.Tab"
+            app:tabTextColor="@color/on_surface_variant">
+
+            <com.google.android.material.tabs.TabItem
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/pages_history_tab_favorites" />
+
+            <com.google.android.material.tabs.TabItem
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/pages_history_tab_history" />
+        </com.google.android.material.tabs.TabLayout>
+    </FrameLayout>
+
     <LinearLayout
         android:id="@+id/search_linear"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginStart="20dp"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="4dp"
         android:layout_marginEnd="20dp"
         android:layout_marginBottom="4dp"
         android:background="@drawable/bg_search_bar"
@@ -75,11 +116,12 @@
                 android:layout_gravity="center"
                 android:contentDescription="@null"
                 android:importantForAccessibility="no"
-                app:srcCompat="@drawable/ic_history"
+                app:srcCompat="@drawable/ic_location_on"
                 app:tint="?attr/colorOnPrimaryContainer" />
         </FrameLayout>
 
         <TextView
+            android:id="@+id/empty_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
@@ -89,6 +131,7 @@
             android:textSize="@dimen/text_title" />
 
         <TextView
+            android:id="@+id/empty_description"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"

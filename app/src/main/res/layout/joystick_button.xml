@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    按键式摇杆：3×3 网格，方向键 44dp 触控，中心 56dp 圆形 primary。
-    方向图标全部使用 Material Symbols Rounded（ic_north / ic_south_west 等）。
+    按键式摇杆：紧凑 3×3 网格（每键 32dp），整体 100×100dp。
     Java 依赖 id：btn_north / btn_south / btn_west / btn_east / btn_north_east /
     btn_south_east / btn_north_west / btn_south_west / btn_center。
 -->
@@ -9,8 +8,10 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
+    android:background="@drawable/bg_joystick_pad"
     android:gravity="center_horizontal"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:padding="2dp">
 
     <!-- 第一行 -->
     <LinearLayout
@@ -24,6 +25,8 @@
             android:layout_height="@dimen/joystick_btn_height"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@null"
+            android:padding="5dp"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_north_west"
             android:tint="@color/on_surface_variant"
             tools:ignore="TouchTargetSizeCheck" />
@@ -34,6 +37,8 @@
             android:layout_height="@dimen/joystick_btn_height"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@null"
+            android:padding="5dp"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_north"
             android:tint="@color/on_surface_variant"
             tools:ignore="TouchTargetSizeCheck" />
@@ -44,12 +49,14 @@
             android:layout_height="@dimen/joystick_btn_height"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@null"
+            android:padding="5dp"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_north_east"
             android:tint="@color/on_surface_variant"
             tools:ignore="TouchTargetSizeCheck" />
     </LinearLayout>
 
-    <!-- 第二行：中心按钮更大，形成视觉焦点 -->
+    <!-- 第二行：中心 primary 圆形播放/暂停键 -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -62,19 +69,24 @@
             android:layout_height="@dimen/joystick_btn_height"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@null"
+            android:padding="5dp"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_west"
             android:tint="@color/on_surface_variant"
             tools:ignore="TouchTargetSizeCheck" />
 
         <ImageButton
             android:id="@+id/btn_center"
-            android:layout_width="56dp"
-            android:layout_height="56dp"
+            android:layout_width="@dimen/joystick_btn_width"
+            android:layout_height="@dimen/joystick_btn_height"
             android:background="@drawable/bg_route_start"
             android:contentDescription="@string/joystick_move"
             android:foreground="?android:attr/selectableItemBackgroundBorderless"
+            android:padding="6dp"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_play"
-            android:tint="?attr/colorOnPrimary" />
+            android:tint="?attr/colorOnPrimary"
+            tools:ignore="TouchTargetSizeCheck" />
 
         <ImageButton
             android:id="@+id/btn_east"
@@ -82,6 +94,8 @@
             android:layout_height="@dimen/joystick_btn_height"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@null"
+            android:padding="5dp"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_east"
             android:tint="@color/on_surface_variant"
             tools:ignore="TouchTargetSizeCheck" />
@@ -99,6 +113,8 @@
             android:layout_height="@dimen/joystick_btn_height"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@null"
+            android:padding="5dp"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_south_west"
             android:tint="@color/on_surface_variant"
             tools:ignore="TouchTargetSizeCheck" />
@@ -109,6 +125,8 @@
             android:layout_height="@dimen/joystick_btn_height"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@null"
+            android:padding="5dp"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_south"
             android:tint="@color/on_surface_variant"
             tools:ignore="TouchTargetSizeCheck" />
@@ -119,6 +137,8 @@
             android:layout_height="@dimen/joystick_btn_height"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@null"
+            android:padding="5dp"
+            android:scaleType="fitCenter"
             android:src="@drawable/ic_south_east"
             android:tint="@color/on_surface_variant"
             tools:ignore="TouchTargetSizeCheck" />

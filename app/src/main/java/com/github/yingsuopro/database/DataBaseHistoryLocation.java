@@ -6,9 +6,11 @@ import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
 import com.elvishew.xlog.XLog;
+import com.github.yingsuopro.utils.MapUtils;
 
 public class DataBaseHistoryLocation extends SQLiteOpenHelper {
     public static final String TABLE_NAME = "HistoryLocation";
+    public static final String FAVORITES = "FavoriteLocation";
     public static final String DB_COLUMN_ID = "DB_COLUMN_ID";
     public static final String DB_COLUMN_LOCATION = "DB_COLUMN_LOCATION";
     public static final String DB_COLUMN_LONGITUDE_WGS84 = "DB_COLUMN_LONGITUDE_WGS84";
@@ -17,12 +19,14 @@ public class DataBaseHistoryLocation extends SQLiteOpenHelper {
     public static final String DB_COLUMN_LONGITUDE_CUSTOM = "DB_COLUMN_LONGITUDE_CUSTOM";
     public static final String DB_COLUMN_LATITUDE_CUSTOM = "DB_COLUMN_LATITUDE_CUSTOM";
 
-    private static final int DB_VERSION = 1;
+    private static final int DB_VERSION = 2;
     private static final String DB_NAME = "HistoryLocation.db";
-    private static final String CREATE_TABLE = "create table if not exists " + TABLE_NAME +
-            " (DB_COLUMN_ID INTEGER PRIMARY KEY AUTOINCREMENT, DB_COLUMN_LOCATION TEXT, " +
+    private static final String COLUMNS =
+            "DB_COLUMN_ID INTEGER PRIMARY KEY AUTOINCREMENT, DB_COLUMN_LOCATION TEXT, " +
             "DB_COLUMN_LONGITUDE_WGS84 TEXT NOT NULL, DB_COLUMN_LATITUDE_WGS84 TEXT NOT NULL, " +
-            "DB_COLUMN_TIMESTAMP BIGINT NOT NULL, DB_COLUMN_LONGITUDE_CUSTOM TEXT NOT NULL, DB_COLUMN_LATITUDE_CUSTOM TEXT NOT NULL)";
+            "DB_COLUMN_TIMESTAMP BIGINT NOT NULL, DB_COLUMN_LONGITUDE_CUSTOM TEXT NOT NULL, DB_COLUMN_LATITUDE_CUSTOM TEXT NOT NULL";
+    private static final String CREATE_FAVORITES = "CREATE TABLE " + FAVORITES + " (" + COLUMNS +
+            ", UNIQUE(DB_COLUMN_LONGITUDE_CUSTOM, DB_COLUMN_LATITUDE_CUSTOM))";
             
     public DataBaseHistoryLocation(Context context) {
         super(context, DB_NAME, null, DB_VERSION);
@@ -30,14 +34,16 @@ public class DataBaseHistoryLocation extends SQLiteOpenHelper {
     
     @Override
     public void onCreate(SQLiteDatabase sqLiteDatabase) {
-        sqLiteDatabase.execSQL(CREATE_TABLE);
+        sqLiteDatabase.execSQL("CREATE TABLE " + TABLE_NAME + " (" + COLUMNS + ")");
+        sqLiteDatabase.execSQL(CREATE_FAVORITES);
     }
     
     @Override
     public void onUpgrade(SQLiteDatabase sqLiteDatabase, int oldVersion, int newVersion) {
-        String sql = "DROP TABLE IF EXISTS " + TABLE_NAME;
-        sqLiteDatabase.execSQL(sql);
-        onCreate(sqLiteDatabase);
+        // 旧记录没有区分手动保存和自动记录，全部保留在历史中。
+        if (oldVersion < 2) {
+            sqLiteDatabase.execSQL(CREATE_FAVORITES);
+        }
     }
 
     @Override
@@ -54,7 +60,19 @@ public class DataBaseHistoryLocation extends SQLiteOpenHelper {
         }
     }
 
-    // 保存选择的位置
+    public static ContentValues locationValues(String name, double bdLng, double bdLat) {
+        double[] wgs = MapUtils.bd2wgs(bdLng, bdLat);
+        ContentValues values = new ContentValues();
+        values.put(DB_COLUMN_LOCATION, name);
+        values.put(DB_COLUMN_LONGITUDE_WGS84, Double.toString(wgs[0]));
+        values.put(DB_COLUMN_LATITUDE_WGS84, Double.toString(wgs[1]));
+        values.put(DB_COLUMN_TIMESTAMP, System.currentTimeMillis() / 1000);
+        values.put(DB_COLUMN_LONGITUDE_CUSTOM, Double.toString(bdLng));
+        values.put(DB_COLUMN_LATITUDE_CUSTOM, Double.toString(bdLat));
+        return values;
+    }
+
+    // 保存模拟历史
     public static void saveHistoryLocation(SQLiteDatabase sqLiteDatabase, ContentValues contentValues) {
         try {
             // 先删除原来的记录，再插入新记录
@@ -70,14 +88,4 @@ public class DataBaseHistoryLocation extends SQLiteOpenHelper {
         }
     }
 
-    // 修改历史记录名称
-    public static void updateHistoryLocation(SQLiteDatabase sqLiteDatabase, String locID, String location) {
-        try{
-            ContentValues contentValues = new ContentValues();
-            contentValues.put(DB_COLUMN_LOCATION, location);
-            sqLiteDatabase.update(TABLE_NAME, contentValues, DB_COLUMN_ID + " = ?", new String[]{locID});
-        } catch (Exception e){
-            XLog.e("DATABASE: update error");
-        }
-    }
 }

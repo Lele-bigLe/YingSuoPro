@@ -33,6 +33,7 @@ import androidx.core.content.ContextCompat;
 
 import com.baidu.mapapi.model.LatLng;
 import com.elvishew.xlog.XLog;
+import com.github.yingsuopro.BuildConfig;
 import com.github.yingsuopro.MainActivity;
 import com.github.yingsuopro.R;
 import com.github.yingsuopro.joystick.JoyStick;
@@ -59,12 +60,12 @@ public class ServiceGo extends Service {
     private HandlerThread mLocHandlerThread;
     private Handler mLocHandler;
     private Handler mMainHandler;
-    private boolean isStop = false;
+    private volatile boolean isStop = false;
     // 通知栏消息
     private static final int SERVICE_GO_NOTE_ID = 1;
-    private static final String SERVICE_GO_NOTE_ACTION_JOYSTICK_SHOW = "ShowJoyStick";
-    private static final String SERVICE_GO_NOTE_ACTION_JOYSTICK_HIDE = "HideJoyStick";
-    private static final String SERVICE_GO_NOTE_ACTION_ROUTE_PAUSE = "PauseRoute";
+    private static final String SERVICE_GO_NOTE_ACTION_JOYSTICK_SHOW = BuildConfig.APPLICATION_ID + ".ShowJoyStick";
+    private static final String SERVICE_GO_NOTE_ACTION_JOYSTICK_HIDE = BuildConfig.APPLICATION_ID + ".HideJoyStick";
+    private static final String SERVICE_GO_NOTE_ACTION_ROUTE_PAUSE = BuildConfig.APPLICATION_ID + ".PauseRoute";
     private static final String SERVICE_GO_NOTE_CHANNEL_ID = "SERVICE_GO_NOTE";
     private NoteActionReceiver mActReceiver;
     // 摇杆相关
@@ -121,6 +122,10 @@ public class ServiceGo extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null) {
+            if (MockLocationAccess.enabled(this)) {
+                stopSelf();
+                return START_NOT_STICKY;
+            }
             return super.onStartCommand(intent, flags, startId);
         }
 
@@ -146,7 +151,13 @@ public class ServiceGo extends Service {
             stopRouteSimulation();
         }
 
-        return super.onStartCommand(intent, flags, startId);
+        return MockLocationAccess.enabled(this) ? START_NOT_STICKY : super.onStartCommand(intent, flags, startId);
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        if (MockLocationAccess.enabled(this)) stopSelf();
+        super.onTaskRemoved(rootIntent);
     }
 
     @Override
@@ -167,6 +178,7 @@ public class ServiceGo extends Service {
 
         removeTestProviderNetwork();
         removeTestProviderGPS();
+        MockLocationAccess.release(this);
 
         if (mActReceiver != null) {
             try {
@@ -443,10 +455,7 @@ public class ServiceGo extends Service {
 
     private void removeTestProviderGPS() {
         try {
-            if (mLocManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                mLocManager.setTestProviderEnabled(LocationManager.GPS_PROVIDER, false);
-                mLocManager.removeTestProvider(LocationManager.GPS_PROVIDER);
-            }
+            mLocManager.removeTestProvider(LocationManager.GPS_PROVIDER);
         } catch (Exception e) {
             XLog.e("SERVICEGO: ERROR - removeTestProviderGPS");
         }
@@ -496,10 +505,7 @@ public class ServiceGo extends Service {
 
     private void removeTestProviderNetwork() {
         try {
-            if (mLocManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-                mLocManager.setTestProviderEnabled(LocationManager.NETWORK_PROVIDER, false);
-                mLocManager.removeTestProvider(LocationManager.NETWORK_PROVIDER);
-            }
+            mLocManager.removeTestProvider(LocationManager.NETWORK_PROVIDER);
         } catch (Exception e) {
             XLog.e("SERVICEGO: ERROR - removeTestProviderNetwork");
         }

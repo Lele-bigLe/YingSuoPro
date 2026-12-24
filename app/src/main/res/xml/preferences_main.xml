@@ -42,6 +42,13 @@
     <PreferenceCategory
         app:title="@string/setting_group_move"
         app:iconSpaceReserved="true">
+        <SwitchPreferenceCompat
+            app:key="setting_shizuku"
+            app:title="自动管理模拟位置权限"
+            app:summary="通过 Shizuku 在开始模拟时选择影梭，停止后恢复原设置。需先启动 Shizuku 并授权。"
+            app:defaultValue="false"
+            app:icon="@drawable/ic_security" />
+
         <ListPreference
             app:key="setting_joystick_type"
             app:title="@string/setting_joystick_type"

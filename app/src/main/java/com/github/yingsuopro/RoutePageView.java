@@ -71,6 +71,7 @@ import com.elvishew.xlog.XLog;
 import com.github.yingsuopro.database.DataBaseHistoryRoute;
 import com.github.yingsuopro.route.RouteSimulator;
 import com.github.yingsuopro.service.ServiceGo;
+import com.github.yingsuopro.service.MockLocationAccess;
 import com.github.yingsuopro.utils.DeviceLocationHelper;
 import com.github.yingsuopro.utils.GoUtils;
 import com.github.yingsuopro.utils.MapUtils;
@@ -163,8 +164,11 @@ public class RoutePageView extends FrameLayout {
     private int mHistoryHeight = 0;          /* 兼容旧逻辑的兜底高度 */
     private int mTouchSlop = 0;
 
-    public RoutePageView(Context context) {
+    private final MainActivity host;
+
+    public RoutePageView(MainActivity context) {
         super(context);
+        host = context;
         init(context);
     }
 
@@ -331,6 +335,11 @@ public class RoutePageView extends FrameLayout {
             centerMarker.setVisibility(View.VISIBLE);
         }
 
+        unbindSimulation();
+        updateActionStates();
+    }
+
+    void unbindSimulation() {
         if (isServiceBound) {
             try {
                 getContext().unbindService(mConnection);
@@ -339,7 +348,6 @@ public class RoutePageView extends FrameLayout {
             isServiceBound = false;
         }
         mServiceBinder = null;
-        updateActionStates();
     }
 
     /** 根据设置与系统明暗主题切换百度地图 9.0 的日间/夜间底图。 */
@@ -362,14 +370,7 @@ public class RoutePageView extends FrameLayout {
     /** 页面销毁时由宿主调用。 */
     public void release() {
         mRefreshHandler.removeCallbacksAndMessages(null);
-
-        if (isServiceBound) {
-            try {
-                getContext().unbindService(mConnection);
-            } catch (IllegalArgumentException ignored) {
-            }
-            isServiceBound = false;
-        }
+        unbindSimulation();
 
         if (mBaiduMap != null) {
             mBaiduMap.setMyLocationEnabled(false);
@@ -1679,17 +1680,12 @@ public class RoutePageView extends FrameLayout {
             return;
         }
 
-        if (!GoUtils.isAllowMockLocation(getContext())) {
-            GoUtils.showEnableMockLocationDialog(getContext());
-            XLog.e("无模拟位置权限!");
-            return;
-        }
+        MockLocationAccess.start(host, this::startRouteService);
+    }
 
-        /* 上一次的模拟还没有停止，先把服务和绑定清理干净 */
-        if (isServiceBound) {
-            getContext().unbindService(mConnection);
-            isServiceBound = false;
-        }
+    private boolean startRouteService() {
+        if (!isShown() || isRouteRunning || mRoutePoints.size() < 2) return false;
+        unbindSimulation();
 
         Intent serviceGoIntent = new Intent(getContext(), ServiceGo.class);
         // 路线的起点作为模拟的初始位置，之后由服务按路线推进
@@ -1715,9 +1711,15 @@ public class RoutePageView extends FrameLayout {
         serviceGoIntent.putExtra(MainActivity.ROUTE_RANDOM_LAT_MAX_MSG_ID, maxLatOffset);
         serviceGoIntent.putExtra(MainActivity.ROUTE_RANDOM_LON_MAX_MSG_ID, maxLonOffset);
 
-        getContext().bindService(serviceGoIntent, mConnection, Context.BIND_AUTO_CREATE);
-        isServiceBound = true;
-        getContext().startForegroundService(serviceGoIntent);
+        try {
+            getContext().startForegroundService(serviceGoIntent);
+            isServiceBound = getContext().bindService(serviceGoIntent, mConnection, Context.BIND_AUTO_CREATE);
+            if (!isServiceBound) throw new IllegalStateException("Cannot bind ServiceGo");
+        } catch (RuntimeException e) {
+            host.stopGoLocation();
+            GoUtils.DisplayToast(getContext(), "无法启动路线模拟服务");
+            return false;
+        }
         XLog.d("startForegroundService: ServiceGo route");
 
         /* 开始之后恢复上一次的界面刷新任务 */
@@ -1749,6 +1751,7 @@ public class RoutePageView extends FrameLayout {
         if (GoUtils.isWifiEnabled(getContext())) {
             GoUtils.showDisableWifiDialog(getContext());
         }
+        return true;
     }
 
     private void stopRouteMock() {
@@ -1759,9 +1762,7 @@ public class RoutePageView extends FrameLayout {
             mServiceBinder.stopRoute();
         }
 
-        Intent serviceGoIntent = new Intent(getContext(), ServiceGo.class);
-        getContext().stopService(serviceGoIntent);
-
+        host.stopGoLocation();
         resetRouteUiIdle(false);
 
         GoUtils.DisplayToast(getContext(), getResources().getString(R.string.route_stop_ok));

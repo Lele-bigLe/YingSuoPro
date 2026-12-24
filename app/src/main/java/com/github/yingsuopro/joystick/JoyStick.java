@@ -10,6 +10,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
 import android.util.AttributeSet;
+import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -59,11 +60,18 @@ public class JoyStick extends View {
     private static final int WINDOW_TYPE_JOYSTICK = 0;
     private static final int WINDOW_TYPE_MAP = 1;
     private static final int WINDOW_TYPE_HISTORY = 2;
+    private static final int WINDOW_FLAGS_DEFAULT = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE      // 不添加这个将导致游戏无法启动（MIUI12）,添加之后导致键盘无法显示
+            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
+    private static final int WINDOW_FLAGS_FOCUSABLE = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
 
     private final Context mContext;
     private WindowManager.LayoutParams mWindowParamCurrent;
     private WindowManager mWindowManager;
     private int mCurWin = WINDOW_TYPE_JOYSTICK;
+    private int mJoystickX;
+    private int mJoystickY;
     private final LayoutInflater inflater;
     private boolean isWalk;
     private ImageButton btnWalk;
@@ -178,6 +186,7 @@ public class JoyStick extends View {
                     mWindowManager.removeView(mHistoryLayout);
                 }
                 if (mMapLayout.getParent() == null) {
+                    prepareWindowParamsFor(WINDOW_TYPE_MAP);
                     resetBaiduMap();
                     mWindowManager.addView(mMapLayout, mWindowParamCurrent);
                 }
@@ -190,6 +199,9 @@ public class JoyStick extends View {
                     mWindowManager.removeView(mJoystickLayout);
                 }
                 if (mHistoryLayout.getParent() == null) {
+                    fetchAllRecord();
+                    showHistory(mAllRecord);
+                    prepareWindowParamsFor(WINDOW_TYPE_HISTORY);
                     mWindowManager.addView(mHistoryLayout, mWindowParamCurrent);
                 }
                 break;
@@ -207,6 +219,7 @@ public class JoyStick extends View {
                     break;
                 }
                 if (mJoystickLayout.getParent() == null) {
+                    prepareWindowParamsFor(WINDOW_TYPE_JOYSTICK);
                     mWindowManager.addView(mJoystickLayout, mWindowParamCurrent);
                 }
                 break;
@@ -258,17 +271,66 @@ public class JoyStick extends View {
 
     private void initWindowManager() {
         mWindowManager = (WindowManager) mContext.getSystemService(Context.WINDOW_SERVICE);
+        DisplayMetrics dm = mContext.getResources().getDisplayMetrics();
+        mJoystickX = dpToPx(16);
+        mJoystickY = Math.max(dpToPx(96), dm.heightPixels / 3);
+
         mWindowParamCurrent = new WindowManager.LayoutParams();
         mWindowParamCurrent.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
         mWindowParamCurrent.format = PixelFormat.RGBA_8888;
-        mWindowParamCurrent.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE      // 不添加这个将导致游戏无法启动（MIUI12）,添加之后导致键盘无法显示
-                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
+        mWindowParamCurrent.flags = WINDOW_FLAGS_DEFAULT;
         mWindowParamCurrent.gravity = Gravity.START | Gravity.TOP;
         mWindowParamCurrent.width = WindowManager.LayoutParams.WRAP_CONTENT;
         mWindowParamCurrent.height = WindowManager.LayoutParams.WRAP_CONTENT;
-        mWindowParamCurrent.x = 300;
-        mWindowParamCurrent.y = 300;
+        mWindowParamCurrent.x = mJoystickX;
+        mWindowParamCurrent.y = mJoystickY;
+    }
+
+    private int dpToPx(int dp) {
+        return Math.round(dp * mContext.getResources().getDisplayMetrics().density);
+    }
+
+    private static int clamp(int value, int min, int max) {
+        if (max < min) {
+            return min;
+        }
+        return Math.max(min, Math.min(value, max));
+    }
+
+    private void prepareWindowParamsFor(int windowType) {
+        DisplayMetrics dm = mContext.getResources().getDisplayMetrics();
+        int screenW = dm.widthPixels;
+        int screenH = dm.heightPixels;
+        mWindowParamCurrent.flags = WINDOW_FLAGS_DEFAULT;
+
+        if (windowType == WINDOW_TYPE_JOYSTICK) {
+            mWindowParamCurrent.width = WindowManager.LayoutParams.WRAP_CONTENT;
+            mWindowParamCurrent.height = WindowManager.LayoutParams.WRAP_CONTENT;
+            int viewW = mJoystickLayout != null && mJoystickLayout.getWidth() > 0
+                    ? mJoystickLayout.getWidth() : dpToPx(104);
+            int viewH = mJoystickLayout != null && mJoystickLayout.getHeight() > 0
+                    ? mJoystickLayout.getHeight() : dpToPx(172);
+            mJoystickX = clamp(mJoystickX, 0, Math.max(0, screenW - viewW));
+            mJoystickY = clamp(mJoystickY, 0, Math.max(0, screenH - viewH));
+            mWindowParamCurrent.x = mJoystickX;
+            mWindowParamCurrent.y = mJoystickY;
+        } else {
+            int desiredW = mContext.getResources().getDimensionPixelSize(R.dimen.joystick_popup_width);
+            int desiredH = mContext.getResources().getDimensionPixelSize(R.dimen.joystick_popup_height);
+            int popupW = Math.min(desiredW, (int) (screenW * 0.88f));
+            int popupH = Math.min(desiredH, (int) (screenH * 0.68f));
+            mWindowParamCurrent.width = popupW;
+            mWindowParamCurrent.height = popupH;
+            mWindowParamCurrent.x = Math.max(0, (screenW - popupW) / 2);
+            mWindowParamCurrent.y = clamp((screenH - popupH) / 3, dpToPx(36), Math.max(dpToPx(36), screenH - popupH));
+        }
+    }
+
+    private void updateWindowFlags(View targetView, int flags) {
+        mWindowParamCurrent.flags = flags;
+        if (targetView != null && targetView.getParent() != null) {
+            mWindowManager.updateViewLayout(targetView, mWindowParamCurrent);
+        }
     }
 
     @SuppressLint("InflateParams")
@@ -410,6 +472,7 @@ public class JoyStick extends View {
             rckView.setVisibility(GONE);
             btnView.setVisibility(GONE);
         }
+        mJoystickLayout.requestLayout();
     }
 
     private final SharedPreferences.OnSharedPreferenceChangeListener mPrefListener =
@@ -460,7 +523,7 @@ public class JoyStick extends View {
                 case MotionEvent.ACTION_DOWN:
                     x = (int) event.getRawX();
                     y = (int) event.getRawY();
-                    break;
+                    return true;
                 case MotionEvent.ACTION_MOVE:
                     int nowX = (int) event.getRawX();
                     int nowY = (int) event.getRawY();
@@ -469,17 +532,25 @@ public class JoyStick extends View {
                     x = nowX;
                     y = nowY;
 
-                    mWindowParamCurrent.x += movedX;
-                    mWindowParamCurrent.y += movedY;
-                    mWindowManager.updateViewLayout(view, mWindowParamCurrent);
-                    break;
+                    DisplayMetrics dm = mContext.getResources().getDisplayMetrics();
+                    int maxX = Math.max(0, dm.widthPixels - view.getWidth());
+                    int maxY = Math.max(0, dm.heightPixels - view.getHeight());
+                    mWindowParamCurrent.x = clamp(mWindowParamCurrent.x + movedX, 0, maxX);
+                    mWindowParamCurrent.y = clamp(mWindowParamCurrent.y + movedY, 0, maxY);
+                    if (view == mJoystickLayout) {
+                        mJoystickX = mWindowParamCurrent.x;
+                        mJoystickY = mWindowParamCurrent.y;
+                    }
+                    if (view.getParent() != null) {
+                        mWindowManager.updateViewLayout(view, mWindowParamCurrent);
+                    }
+                    return true;
                 case MotionEvent.ACTION_UP:
                     view.performClick();
-                    break;
+                    return true;
                 default:
-                    break;
+                    return false;
             }
-            return false;
         }
     }
 
@@ -540,18 +611,14 @@ public class JoyStick extends View {
             tips.setVisibility(GONE);
 
             // 特殊处理：这里让搜索框获取焦点，以显示输入法
-            mWindowParamCurrent.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
-            mWindowManager.updateViewLayout(mMapLayout, mWindowParamCurrent);
+            updateWindowFlags(mMapLayout, WINDOW_FLAGS_FOCUSABLE);
         });
         mSearchView.setOnCloseListener(() -> {
             tips.setVisibility(VISIBLE);
             mSearchLayout.setVisibility(GONE);
 
             // 关闭时清除焦点
-            mWindowParamCurrent.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                    | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                    | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
-            mWindowManager.updateViewLayout(mMapLayout, mWindowParamCurrent);
+            updateWindowFlags(mMapLayout, WINDOW_FLAGS_DEFAULT);
 
             return false;       /* 这里必须返回false，否则需要自行处理搜索框的折叠 */
         });
@@ -581,10 +648,7 @@ public class JoyStick extends View {
         ImageButton btnGo = mMapLayout.findViewById(R.id.btnGo);
         btnGo.setOnClickListener(v -> {
             // 关闭时清除焦点
-            mWindowParamCurrent.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                    | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                    | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
-            mWindowManager.updateViewLayout(mMapLayout, mWindowParamCurrent);
+            updateWindowFlags(mMapLayout, WINDOW_FLAGS_DEFAULT);
 
             tips.setVisibility(VISIBLE);
             mSearchView.clearFocus();
@@ -611,9 +675,7 @@ public class JoyStick extends View {
         ImageButton btnClose = mMapLayout.findViewById(R.id.map_close);
         btnClose.setOnClickListener(v -> {
             // 关闭时清除焦点
-            mWindowParamCurrent.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                    | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                    | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
+            mWindowParamCurrent.flags = WINDOW_FLAGS_DEFAULT;
 
             tips.setVisibility(VISIBLE);
             mSearchLayout.setVisibility(GONE);
@@ -797,6 +859,9 @@ public class JoyStick extends View {
     }
 
     private void resetBaiduMap() {
+        if (mBaiduMap == null || mCurMapLngLat == null) {
+            return;
+        }
         mBaiduMap.clear();
 
         MyLocationData locData = new MyLocationData.Builder()
@@ -834,17 +899,13 @@ public class JoyStick extends View {
             tips.setVisibility(GONE);
 
             // 特殊处理：这里让搜索框获取焦点，以显示输入法
-            mWindowParamCurrent.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
-            mWindowManager.updateViewLayout(mHistoryLayout, mWindowParamCurrent);
+            updateWindowFlags(mHistoryLayout, WINDOW_FLAGS_FOCUSABLE);
         });
         mSearchView.setOnCloseListener(() -> {
             tips.setVisibility(VISIBLE);
 
             // 关闭时清除焦点
-            mWindowParamCurrent.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                    | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                    | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
-            mWindowManager.updateViewLayout(mHistoryLayout, mWindowParamCurrent);
+            updateWindowFlags(mHistoryLayout, WINDOW_FLAGS_DEFAULT);
 
             return false;       /* 这里必须返回false，否则需要自行处理搜索框的折叠 */
         });
@@ -885,10 +946,7 @@ public class JoyStick extends View {
         mRecordListView = mHistoryLayout.findViewById(R.id.joystick_his_record_list_view);
         mRecordListView.setOnItemClickListener((adapterView, view, i, l) -> {
             // 关闭时清除焦点
-            mWindowParamCurrent.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                    | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                    | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
-            mWindowManager.updateViewLayout(mHistoryLayout, mWindowParamCurrent);
+            updateWindowFlags(mHistoryLayout, WINDOW_FLAGS_DEFAULT);
 
             mSearchView.clearFocus();
             mSearchView.onActionViewCollapsed();
@@ -916,16 +974,10 @@ public class JoyStick extends View {
             GoUtils.DisplayToast(mContext, getResources().getString(R.string.app_location_ok));
         });
 
-        fetchAllRecord();
-
-        showHistory(mAllRecord);
-
         ImageButton btnClose = mHistoryLayout.findViewById(R.id.joystick_his_close);
         btnClose.setOnClickListener(v -> {
             // 关闭时清除焦点
-            mWindowParamCurrent.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                    | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                    | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
+            mWindowParamCurrent.flags = WINDOW_FLAGS_DEFAULT;
 
             mSearchView.clearFocus();
             mSearchView.onActionViewCollapsed();
@@ -937,15 +989,12 @@ public class JoyStick extends View {
     }
 
     private void fetchAllRecord() {
-        SQLiteDatabase mHistoryLocationDB;
-
-        try {
-            DataBaseHistoryLocation hisLocDBHelper = new DataBaseHistoryLocation(mContext.getApplicationContext());
-            mHistoryLocationDB = hisLocDBHelper.getWritableDatabase();
-
-            Cursor cursor = mHistoryLocationDB.query(DataBaseHistoryLocation.TABLE_NAME, null,
-                    DataBaseHistoryLocation.DB_COLUMN_ID + " > ?", new String[] {"0"},
-                    null, null, DataBaseHistoryLocation.DB_COLUMN_TIMESTAMP + " DESC", null);
+        mAllRecord.clear();
+        DataBaseHistoryLocation helper = new DataBaseHistoryLocation(mContext.getApplicationContext());
+        try (SQLiteDatabase db = helper.getWritableDatabase();
+             Cursor cursor = db.query(DataBaseHistoryLocation.TABLE_NAME,
+                     null, null, null, null, null, DataBaseHistoryLocation.DB_COLUMN_TIMESTAMP + " DESC, "
+                             + DataBaseHistoryLocation.DB_COLUMN_ID + " DESC")) {
 
             while (cursor.moveToNext()) {
                 Map<String, Object> item = new HashMap<>();
@@ -953,18 +1002,13 @@ public class JoyStick extends View {
                 String Location = cursor.getString(1);
                 String Longitude = cursor.getString(2);
                 String Latitude = cursor.getString(3);
-                long TimeStamp = cursor.getInt(4);
+                long TimeStamp = cursor.getLong(4);
                 String BD09Longitude = cursor.getString(5);
                 String BD09Latitude = cursor.getString(6);
-                Log.d("TB", ID + "\t" + Location + "\t" + Longitude + "\t" + Latitude + "\t" + TimeStamp + "\t" + BD09Longitude + "\t" + BD09Latitude);
                 BigDecimal bigDecimalLongitude = BigDecimal.valueOf(Double.parseDouble(Longitude));
                 BigDecimal bigDecimalLatitude = BigDecimal.valueOf(Double.parseDouble(Latitude));
-                BigDecimal bigDecimalBDLongitude = BigDecimal.valueOf(Double.parseDouble(BD09Longitude));
-                BigDecimal bigDecimalBDLatitude = BigDecimal.valueOf(Double.parseDouble(BD09Latitude));
                 double doubleLongitude = bigDecimalLongitude.setScale(11, RoundingMode.HALF_UP).doubleValue();
                 double doubleLatitude = bigDecimalLatitude.setScale(11, RoundingMode.HALF_UP).doubleValue();
-                double doubleBDLongitude = bigDecimalBDLongitude.setScale(11, RoundingMode.HALF_UP).doubleValue();
-                double doubleBDLatitude = bigDecimalBDLatitude.setScale(11, RoundingMode.HALF_UP).doubleValue();
                 item.put(HistoryActivity.KEY_ID, Integer.toString(ID));
                 item.put(HistoryActivity.KEY_LOCATION, Location);
                 item.put(HistoryActivity.KEY_TIME, GoUtils.timeStamp2Date(Long.toString(TimeStamp)));
@@ -972,8 +1016,6 @@ public class JoyStick extends View {
                 item.put(HistoryActivity.KEY_LNG_LAT_CUSTOM, BD09Longitude + "," + BD09Latitude);
                 mAllRecord.add(item);
             }
-            cursor.close();
-            mHistoryLocationDB.close();
         } catch (Exception e) {
             Log.e("JOYSTICK", "ERROR - fetchAllRecord");
         }

@@ -4,9 +4,13 @@
     <string name="pages_settings_subtitle">外观、移动、路线与记录</string>
 
     <!-- 历史页 -->
-    <string name="pages_history_subtitle">本地保存的位置记录</string>
-    <string name="pages_history_empty_title">暂无历史记录</string>
-    <string name="pages_history_empty_body">保存过的位置会出现在这里，点击地图选点即可保存</string>
+    <string name="pages_history_subtitle">长按可编辑或取消收藏</string>
+    <string name="pages_history_records_subtitle">长按历史地点可加入收藏</string>
+    <string name="pages_history_records_empty">模拟过的位置会出现在这里</string>
+    <string name="pages_history_tab_favorites">收藏</string>
+    <string name="pages_history_tab_history">历史</string>
+    <string name="pages_history_empty_title">暂无收藏</string>
+    <string name="pages_history_empty_body">在地图上保存位置，或长按历史地点加入收藏</string>
     <string name="pages_history_delete_title">删除全部历史记录</string>
 
     <!-- 欢迎页 -->
