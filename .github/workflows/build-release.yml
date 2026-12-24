@@ -25,20 +25,17 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
-      - name: Create local.properties
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build release APK
         env:
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
         run: |
           if [[ -z "$MAPS_API_KEY" ]]; then
             echo "::warning::MAPS_API_KEY missing. Baidu map features may be unavailable."
           fi
-          printf 'MAPS_API_KEY=%s\nMAPS_SAFE_CODE=%s\n' "$MAPS_API_KEY" '23:3A:C4:A9:CE:E4:85:22:F6:E0:4A:2D:75:AD:E8:7A:4A:21:30:50;com.lelebigle.yingsuopro' > local.properties
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      - name: Build release APK
-        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace
 
       - name: Sign and verify APK
         env:

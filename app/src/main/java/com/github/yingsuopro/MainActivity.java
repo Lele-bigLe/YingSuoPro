@@ -1332,6 +1332,10 @@ public class MainActivity extends BaseActivity implements SensorEventListener {
         //参数坐标系：bd09
         final String safeCode = BuildConfig.MAPS_SAFE_CODE;
         final String ak = sharedPreferences.getString("setting_map_key", BuildConfig.MAPS_API_KEY);
+        if (TextUtils.isEmpty(ak)) {
+            callback.accept(null);
+            return;
+        }
         //bd09坐标的位置信息
         String mapApiUrl = "https://api.map.baidu.com/reverse_geocoding/v3/?ak=" + ak + "&output=json&coordtype=bd09ll" + "&location=" + lat + "," + lng + "&mcode=" + safeCode;
 

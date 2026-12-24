@@ -39,12 +39,6 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
           cache: gradle
-      # 创建 local.properties 文件
-      - name: Create local.properties
-        env:
-          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
-        run: |
-          printf 'MAPS_API_KEY=%s\nMAPS_SAFE_CODE=\n' "$MAPS_API_KEY" > local.properties
       # 给 gradlew 增加执行权限
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
